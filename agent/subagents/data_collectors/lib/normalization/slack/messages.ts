@@ -133,7 +133,7 @@ export function normalizeSlackCollection(
       const tsB = Number(asString(asObject(b.message).ts) ?? 0);
       return tsB - tsA;
     })
-    .slice(0, 20);
+    .slice(0, 50);
 
   return recentHumanEntries.map((entry) => {
     const message = asObject(entry.message);

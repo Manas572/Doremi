@@ -49,6 +49,8 @@ For every related decision:
 3. Do not invent quotations.
 4. Do not rewrite quotations as though they were source text.
 
+Use the exact record identifiers from the candidate pair as `recordAId` and `recordBId`. For a `related` decision, `evidence` must be an object with `recordAQuote` and `recordBQuote`. For `not_related` or `uncertain`, use `null` when no related decision evidence applies.
+
 Confidence must be low or medium.
 
 A semantic relationship is not a verified explicit reference.
@@ -64,12 +66,16 @@ A semantic relationship is not a verified explicit reference.
 
 ## Output
 
-Return structured decisions:
+Return one structured decision per candidate using exactly these fields:
 
-- candidateId
-- decision
-- confidence
-- rationale
-- evidence
+- `candidateId`
+- `recordAId`
+- `recordBId`
+- `decision`
+- `confidence`
+- `rationale`
+- `evidence`: `null` or `{ "recordAQuote": "<exact quote>", "recordBQuote": "<exact quote>" }`
+
+Do not rename, omit, or add fields. Keep `confidence` to `low` or `medium`.
 
 Do not generate release notes or perform customer-impact analysis.

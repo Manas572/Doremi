@@ -27,6 +27,7 @@ import {
 } from "#lib/release_notes/select_approved_changes.js";
 import { ReleaseNoteDraftSchema } from "#subagents/release_note_writer/output_schema.js";
 import {
+    checkCustomerDraftSafety,
     validateReleaseNoteDrafts,
     validateReleaseNoteWarnings,
 } from "#lib/release_notes/validate_drafts.js";
@@ -143,7 +144,7 @@ const InputSchema = z.object({
 );
 
 const ANALYSIS_BATCH_SIZE = 1;
-const MAX_ANALYSIS_UNITS = 4;
+const MAX_ANALYSIS_UNITS = 15;
 const MAX_ANALYSIS_PROMPT_CHARS = 3_000;
 
 function compactPromptContent(
@@ -166,6 +167,8 @@ function compactPromptContent(
         "text", "body", "summary", "status", "state", "labels",
         "deploymentStatus", "customerAvailability", "rollbackStatus",
         "customerFacing", "isMerged", "messageType", "subtype",
+        "comments", "discussionComments", "reviews", "changelog",
+        "items", "changes", "files", "fixVersions", "isThreadReply",
     ]);
     return Object.fromEntries(
         Object.entries(value as Record<string, unknown>)
@@ -191,9 +194,9 @@ function buildAnalysisMessage(
                 ...unit,
                 recordIds: unit.recordIds.slice(0, 4),
                 evidence: unit.evidence.slice(0, 4).map((record) => {
-                    const textBudget = { remaining: compact ? 180 : 350 };
+                    const descriptionBudget = { remaining: compact ? 180 : 350 };
                     const description = record.description
-                        ? compactPromptContent(record.description, textBudget)
+                        ? compactPromptContent(record.description, descriptionBudget)
                         : null;
                     return {
                         id: record.id,
@@ -212,7 +215,10 @@ function buildAnalysisMessage(
                         }),
                         lifecycle: record.lifecycle,
                         ...(!compact && {
-                            content: compactPromptContent(record.content, textBudget),
+                            content: compactPromptContent(
+                                record.content,
+                                { remaining: 350 }
+                            ),
                         }),
                     };
                 }),
@@ -479,7 +485,7 @@ export default defineWorkflowTool({
         const candidates = buildCorrelationCandidates(
             records,
             deterministic,
-            5,
+            15,
             3
         );
         debugLog("buildCorrelationCandidates.output", candidates);
@@ -578,10 +584,10 @@ export default defineWorkflowTool({
             records,
             deterministicGroups: deterministic.groups,
             semanticDecisions: semanticDecisionsForBuilder,
-            maxUnits: 20,
+            maxUnits: MAX_ANALYSIS_UNITS,
         });
 
-        const analysisUnits = analysisResult.units.slice(0, MAX_ANALYSIS_UNITS);
+        const analysisUnits = analysisResult.units;
 
         if (analysisUnits.length === 0) {
             return {
@@ -771,14 +777,17 @@ export default defineWorkflowTool({
         // ==========================================
 
         const assessmentSummary = validatedAssessments
-            .map((assessment) => [
+            .map((assessment, index) => [
+                `[${index + 1}] ${assessment.changeTitle}`,
                 `Unit ID: ${assessment.unitId}`,
-                `Title: ${assessment.changeTitle}`,
                 `Recommendation: ${assessment.recommendation}`,
                 `Release status: ${assessment.releaseStatus}`,
                 `Availability: ${assessment.availability}`,
                 `Confidence: ${assessment.confidence}`,
+                `Customer action: ${assessment.customerAction}`,
                 `Summary: ${assessment.summary}`,
+                `Contradictions: ${assessment.contradictions.length > 0 ? assessment.contradictions.join("; ") : "None stated."}`,
+                `Missing info: ${assessment.missingInformation.length > 0 ? assessment.missingInformation.join("; ") : "None stated."}`,
             ].join("\n"))
             .join("\n\n--------------------\n\n");
 
@@ -797,8 +806,8 @@ export default defineWorkflowTool({
                     "",
                     assessmentSummary,
                     "",
-                    "Enter the comma-separated Unit IDs you approve.",
-                    "Enter 'none' to approve no changes.",
+                    "Approve items by number (for example: 1, 2) or exact Unit ID.",
+                    `You can also enter 'recommended' for items recommended for ${audience}, 'all' to approve every item, or 'none' to approve no changes.`,
                     "",
                     "Only approve changes you have reviewed.",
                 ].join("\n"),
@@ -820,30 +829,42 @@ export default defineWorkflowTool({
             };
         }
 
-        // Parse exact IDs supplied by the human.
-        const approvedUnitIds = [
-            ...new Set(
-                approvalAnswer.text
-                    .split(/[\s,]+/)
-                    .map((id) => id.trim())
-                    .filter(
-                        (id) =>
-                            id.length > 0 &&
-                            id.toLowerCase() !== "none"
-                    )
-            ),
-        ];
+        // Resolve numbers, exact IDs, and explicit selection keywords.
+        const knownUnitIds = new Set(validatedAssessments.map((item) => item.unitId));
+        const approvedSet = new Set<string>();
+        const approvalTokens = approvalAnswer.text
+            .trim()
+            .split(/[\s,]+/)
+            .filter(Boolean);
+        const unknownApprovedIds: string[] = [];
+        const audienceRecommendation = audience === "customer"
+            ? "customer_notes"
+            : "internal_briefing";
 
-        // Reject unknown IDs. Never silently accept them.
-        const knownUnitIds = new Set(
-            validatedAssessments.map(
-                (assessment) => assessment.unitId
-            )
-        );
+        if (approvalTokens.length === 1 && approvalTokens[0].toLowerCase() === "none") {
+            // An explicit none leaves the selection empty.
+        } else {
+            for (const token of approvalTokens) {
+                const normalizedToken = token.toLowerCase();
+                if (normalizedToken === "all") {
+                    validatedAssessments.forEach((item) => approvedSet.add(item.unitId));
+                } else if (normalizedToken === "recommended") {
+                    validatedAssessments
+                        .filter((item) => item.recommendation === audienceRecommendation)
+                        .forEach((item) => approvedSet.add(item.unitId));
+                } else if (/^\d+$/.test(token)) {
+                    const assessment = validatedAssessments[Number(token) - 1];
+                    if (assessment) approvedSet.add(assessment.unitId);
+                    else unknownApprovedIds.push(token);
+                } else if (knownUnitIds.has(token)) {
+                    approvedSet.add(token);
+                } else {
+                    unknownApprovedIds.push(token);
+                }
+            }
+        }
 
-        const unknownApprovedIds = approvedUnitIds.filter(
-            (id) => !knownUnitIds.has(id)
-        );
+        const approvedUnitIds = [...approvedSet];
 
         if (unknownApprovedIds.length > 0) {
             return {
@@ -881,8 +902,9 @@ export default defineWorkflowTool({
                 notApprovedUnitIds:
                     selection.notApprovedUnitIds,
 
-                message:
-                    "No approved assessments passed publication eligibility checks.",
+                message: approvedUnitIds.length === 0
+                    ? "No product changes were approved."
+                    : "No approved assessments passed publication eligibility checks.",
             };
         }
 
@@ -939,7 +961,8 @@ export default defineWorkflowTool({
         // Validate that all drafts correspond to approved assessments.
         const validatedDrafts = validateReleaseNoteDrafts(
             selection.selected,
-            parsedDrafts.drafts
+            parsedDrafts.drafts,
+            audience
         );
 
         const selectedAssessmentMap = new Map(
@@ -985,6 +1008,12 @@ export default defineWorkflowTool({
         let writerWarnings = validateReleaseNoteWarnings(
             parsedDrafts.warnings
         );
+        if (audience === "customer") {
+            writerWarnings = [
+                ...writerWarnings,
+                ...checkCustomerDraftSafety(selection.selected, validatedDrafts),
+            ];
+        }
 
         let finalStatus:
             | "approved_for_handoff"
@@ -1164,7 +1193,8 @@ export default defineWorkflowTool({
 
                     const revisedValidated = validateReleaseNoteDrafts(
                         selection.selected,
-                        revisedParsed.drafts
+                        revisedParsed.drafts,
+                        audience
                     );
 
                     // Reattach trusted metadata.
@@ -1173,6 +1203,9 @@ export default defineWorkflowTool({
                     writerWarnings = [
                         ...writerWarnings,
                         ...validateReleaseNoteWarnings(revisedParsed.warnings),
+                        ...(audience === "customer"
+                            ? checkCustomerDraftSafety(selection.selected, revisedValidated)
+                            : []),
                     ];
 
                     revisionCount = 1;
@@ -1268,14 +1301,28 @@ export default defineWorkflowTool({
         // EXPORT RELEASE PACKAGE FILES
         // ==========================================
 
-        const exportFiles = releasePackage
-            ? await saveReleasePackageFiles(ctx, {
-                callId: ctx.callId,
-                audience,
-                markdown: releasePackage.markdown,
-                json: releasePackage.json,
-            })
-            : null;
+        let exportFiles = null;
+        if (releasePackage) {
+            try {
+                exportFiles = await saveReleasePackageFiles(ctx, {
+                    callId: ctx.callId,
+                    audience,
+                    markdown: releasePackage.markdown,
+                    json: releasePackage.json,
+                });
+            } catch (error) {
+                const reason = error instanceof Error
+                    ? error.message
+                    : String(error);
+                debugLog("run_release_analysis.export_skipped", { reason });
+                exportFiles = {
+                    status: "skipped" as const,
+                    reason,
+                    markdown: releasePackage.markdown,
+                    json: releasePackage.json,
+                };
+            }
+        }
 
 
 
@@ -1369,6 +1416,7 @@ export default defineWorkflowTool({
 
                 totalUnits: analysisResult.totalUnits,
                 omittedUnits: analysisResult.omittedUnits,
+                omittedUnitIds: analysisResult.omittedUnitIds,
 
                 unitIds: analysisUnits.map(
                     (unit) => unit.id

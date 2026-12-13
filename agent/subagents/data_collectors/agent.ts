@@ -38,4 +38,5 @@ export default defineAgent({
   model: cloudflareModel("qwen2.5:7b"),
   modelContextWindowTokens: 8192,
   defaultTools: false,
+  tool: false,
 });

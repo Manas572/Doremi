@@ -35,7 +35,7 @@ function getEligibilityProblems(
         reasons.push("No verified supporting evidence.");
     }
 
-    if (assessment.confidence === "low") {
+    if (audience === "customer" && assessment.confidence === "low") {
         reasons.push(
             "Assessment confidence is too low; human review is required."
         );
@@ -55,13 +55,10 @@ function getEligibilityProblems(
         }
 
         if (
-            ![
-                "confirmed_released",
-                "limited_rollout",
-            ].includes(assessment.releaseStatus)
+            assessment.releaseStatus !== "confirmed_released"
         ) {
             reasons.push(
-                "Release status is not confirmed or limited rollout."
+                "Release status is not confirmed released."
             );
         }
 
@@ -69,12 +66,17 @@ function getEligibilityProblems(
             ![
                 "all_users",
                 "plan_limited",
-                "beta_limited",
             ].includes(assessment.availability)
         ) {
-            reasons.push(
-                "Customer availability is unknown or internal-only."
-            );
+            reasons.push("Customer availability is not public or plan-limited.");
+        }
+
+        if (
+            assessment.implementationStatus === "reverted" ||
+            assessment.releaseStatus === "rolled_back" ||
+            assessment.customerImpact === "internal_only"
+        ) {
+            reasons.push("Reverted, rolled-back, or internal changes cannot be included in customer notes.");
         }
     }
 
@@ -83,6 +85,7 @@ function getEligibilityProblems(
             ![
                 "customer_notes",
                 "internal_briefing",
+                "hold_for_review",
             ].includes(assessment.recommendation)
         ) {
             reasons.push(

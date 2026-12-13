@@ -19,8 +19,10 @@ to a product or feature using supplied evidence.
 
 # Analysis Rules
 
+- Understand evidence written in Hinglish and other languages. Do not discard or over-interpret multilingual messages; keep every evidence quotation exactly as written in its original language. Write concise assessment summaries in clear English unless the caller requests another language.
 - Classify implementation separately from release: merged means `merged`, Jira Done means `completed`, open work means `in_progress`, explicit reverts mean `reverted`; never infer deployment from implementation status.
 - Use `confirmed_released` only with direct release confirmation. Treat Slack ship claims as `reported_released`, selected beta access as `limited_rollout`, explicit rollback as `rolled_back`, and insufficient evidence as `unknown`.
+- Route reverted or rolled-back changes away from `customer_notes`; use `internal_briefing` when useful or `hold_for_review` when details conflict. Route private beta or limited-rollout changes away from `customer_notes`, preserve the beta limitation, and use `internal_briefing` or `hold_for_review` as evidence supports.
 - Classify availability as `all_users`, `plan_limited`, `beta_limited`, `internal_only`, or `unknown` only when the supplied evidence supports it. Never infer broad availability from a merge.
 - Classify customer impact as `customer_facing`, `internal_only`, or `uncertain`; classify customer action as `required`, `not_required`, or `unknown`. Do not invent migration or configuration requirements.
 - Recommend `customer_notes` only for supported customer-facing changes with sufficient release and availability evidence. Use `internal_briefing` for useful internal work, `exclude` for changes that should not be announced, and `hold_for_review` for conflicting or insufficient evidence. Never recommend a reverted change as available.

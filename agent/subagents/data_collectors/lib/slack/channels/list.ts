@@ -11,16 +11,27 @@ export interface SlackChannel {
 }
 
 export async function listChannels(maxPages = 10) {
-  return slackPaginate<SlackChannel>(
-    "conversations.list",
-    {
-      types: "public_channel",
-      exclude_archived: "true",
-    },
-    "channels",
-    maxPages,
-    200
-  );
+  const params = { exclude_archived: "true" };
+  try {
+    return await slackPaginate<SlackChannel>(
+      "conversations.list",
+      { ...params, types: "public_channel,private_channel" },
+      "channels",
+      maxPages,
+      200
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes("missing_scope")) throw error;
+
+    return slackPaginate<SlackChannel>(
+      "conversations.list",
+      { ...params, types: "public_channel" },
+      "channels",
+      maxPages,
+      200
+    );
+  }
 }
 
 export async function findChannel(channelName: string) {

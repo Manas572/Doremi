@@ -65,9 +65,11 @@ export async function getChannelHistory(
 
   // Keep messages chronologically ordered.
   items.sort((a, b) => Number(b.ts) - Number(a.ts));
+  const capped = items.length > 50;
 
   return {
     ...result,
-    items: items.slice(0, 20),
+    items: items.slice(0, 50),
+    truncated: result.truncated || capped,
   };
 }

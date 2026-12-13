@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type {
     EvidenceRecord,
-} from "../../agent/subagents/data_collectors/lib/normalization/types.ts";
+} from "#subagents/data_collectors/lib/normalization/types.js";
 
 import type {
     EvidenceGroup,

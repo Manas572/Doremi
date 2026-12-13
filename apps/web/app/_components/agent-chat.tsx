@@ -11,7 +11,16 @@ import {
   type Activity,
 } from "eve/events";
 import { useEveAgent } from "eve/react";
-import { AlertCircleIcon, BrainIcon, PlusIcon, SquareIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
+  BrainIcon,
+  CheckIcon,
+  MessageCircleIcon,
+  PlusIcon,
+  SparklesIcon,
+  SquareIcon,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import {
   Conversation,
@@ -30,12 +39,10 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import { Button } from "@/components/ui/button";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
-import { cn } from "@/lib/utils";
 import { AgentMessage } from "./agent-message";
 import { WEB_CHAT_AGENT } from "@/app/eve-agent";
 
 const DEFAULT_AGENT_NAME = "eve-agent";
-const AGENT_NAME = WEB_CHAT_AGENT ?? DEFAULT_AGENT_NAME;
 
 export function AgentChat({
   sessionId,
@@ -57,7 +64,7 @@ export function AgentChat({
     History.prototype.replaceState.call(window.history, window.history.state, "", pathname);
   };
   const agent = useEveAgent({
-    agent: WEB_CHAT_AGENT,
+    agent: WEB_CHAT_AGENT ?? DEFAULT_AGENT_NAME,
     prewarm: hasInputText,
     initialSession:
       sessionId === undefined
@@ -169,14 +176,15 @@ export function AgentChat({
   );
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
-      {showConversationLayout ? (
-        <ChatHeader canStartNewChat={activeSessionId !== undefined} />
-      ) : null}
-
+    <main className="doremi-page">
+      <section className="doremi-card" aria-label="Doremi release notes assistant">
+        <ChatHeader
+          canStartNewChat={activeSessionId !== undefined}
+          isBusy={isBusy || isResuming}
+        />
       {showConversationLayout ? (
         <Conversation
-          className="min-h-0 flex-1"
+          className="doremi-conversation min-h-0 flex-1"
           initial={sessionId === undefined ? undefined : false}
           resize={activeSessionId === undefined ? "smooth" : "instant"}
           scrollRestorationKey={
@@ -185,8 +193,8 @@ export function AgentChat({
               : `eve:web-chat-scroll:${activeSessionId}`
           }
         >
-          <ConversationTopFade className="top-14" />
-          <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 pt-20 pb-36 sm:px-6">
+          <ConversationTopFade className="top-0 from-white" />
+          <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-5 py-8 sm:px-10">
             {agent.messages.map((message) =>
               showPendingThinking &&
               isPendingAssistantShell &&
@@ -216,24 +224,53 @@ export function AgentChat({
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
-      ) : null}
+      ) : (
+        <Welcome
+          onDraft={() => void handleSubmit({ text: "Draft this week's release notes", files: [] })}
+          onAsk={() => void handleSubmit({ text: "What changed recently?", files: [] })}
+        />
+      )}
 
-      <div
-        className={cn(
-          "mx-auto w-full px-4 sm:px-6",
-          showConversationLayout
-            ? "fixed bottom-0 left-1/2 z-20 max-w-3xl -translate-x-1/2 bg-gradient-to-t from-background via-background to-transparent pt-4 pb-6"
-            : "flex max-w-xl flex-1 flex-col items-center justify-center gap-8 pb-[10vh]",
-        )}
-      >
-        {showConversationLayout ? null : (
-          <div className="flex flex-col items-center gap-3 text-center">
-            <h1 className="font-medium text-5xl tracking-tighter">{AGENT_NAME}</h1>
-          </div>
-        )}
-        <div className="w-full">{composer}</div>
-      </div>
+        <footer className="doremi-footer">
+          <div className="doremi-composer">{composer}</div>
+          <p className="doremi-privacy-note">
+            <CheckIcon aria-hidden="true" />
+            Drafts stay private until an approver publishes them
+          </p>
+        </footer>
+      </section>
     </main>
+  );
+}
+
+function Welcome({ onDraft, onAsk }: { readonly onDraft: () => void; readonly onAsk: () => void }) {
+  return (
+    <div className="doremi-welcome">
+      <div className="doremi-welcome-icon"><SparklesIcon aria-hidden="true" /></div>
+      <p className="doremi-eyebrow"><span /> Your weekly release desk</p>
+      <h1>Make this week’s<br className="hidden sm:block" /> updates easy to share.</h1>
+      <p className="doremi-intro">
+        I’ll gather the product changes, draft clear customer notes, and prepare a brief for your support team. You review everything before it goes out.
+      </p>
+      <div className="doremi-shortcuts">
+        <button className="doremi-shortcut" onClick={onDraft} type="button">
+          <span className="doremi-shortcut-icon"><SparklesIcon aria-hidden="true" /></span>
+          <span className="doremi-shortcut-copy">
+            <strong>Draft this week’s notes</strong>
+            <small>Start a weekly release draft</small>
+          </span>
+          <ArrowRightIcon className="doremi-shortcut-arrow" aria-hidden="true" />
+        </button>
+        <button className="doremi-shortcut" onClick={onAsk} type="button">
+          <span className="doremi-shortcut-icon"><MessageCircleIcon aria-hidden="true" /></span>
+          <span className="doremi-shortcut-copy">
+            <strong>Ask about a change</strong>
+            <small>Get a source-backed answer</small>
+          </span>
+          <ArrowRightIcon className="doremi-shortcut-arrow" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -286,22 +323,35 @@ function ErrorMessage({ message }: { readonly message: string }) {
   );
 }
 
-function ChatHeader({ canStartNewChat }: { readonly canStartNewChat: boolean }) {
+function ChatHeader({
+  canStartNewChat,
+  isBusy,
+}: {
+  readonly canStartNewChat: boolean;
+  readonly isBusy: boolean;
+}) {
   return (
-    <header className="pointer-events-none fixed top-0 right-0 left-0 z-20 h-14">
-      <div className="relative mx-auto flex h-full w-full max-w-3xl items-center justify-center bg-background px-24">
-        <span className="truncate text-muted-foreground text-sm">{AGENT_NAME}</span>
+    <header className="doremi-header">
+      <div className="doremi-brand">
+        <span className="doremi-brand-mark"><SparklesIcon aria-hidden="true" /></span>
+        <span className="doremi-brand-copy">
+          <strong>Doremi</strong>
+          <small>Release notes assistant</small>
+        </span>
+      </div>
+      <div className="doremi-header-actions">
+        <span className="doremi-status"><i />{isBusy ? "Working on it" : "Ready to help"}</span>
         {canStartNewChat ? (
           <Button
             aria-label="Start a new chat"
-            className="pointer-events-auto fixed top-3 right-6 pr-4"
+            className="doremi-new-chat"
             onClick={() => window.location.assign("/s")}
             size="sm"
             type="button"
             variant="ghost"
           >
             <PlusIcon className="size-4" />
-            <span className="hidden font-normal text-sm sm:inline">New chat</span>
+            <span>New chat</span>
           </Button>
         ) : null}
       </div>

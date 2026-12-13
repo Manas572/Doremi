@@ -35,50 +35,25 @@
 
 :root {
   color-scheme: light;
-  /* Soft neutral page with white elevated surfaces so cards/composer pop. */
-  --background: oklch(0.971 0 0);
-  --foreground: oklch(0.16 0 0);
+  --background: #e7edf3;
+  --foreground: #243d55;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0 0);
+  --card-foreground: #243d55;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0 0);
-  --primary: oklch(0.19 0 0);
+  --popover-foreground: #243d55;
+  --primary: #426582;
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.94 0 0);
-  --secondary-foreground: oklch(0.19 0 0);
-  --muted: oklch(0.94 0 0);
-  --muted-foreground: oklch(0.6 0 0);
-  --accent: oklch(0.94 0 0);
-  --accent-foreground: oklch(0.19 0 0);
+  --secondary: #edf2f6;
+  --secondary-foreground: #344f69;
+  --muted: #f2f5f8;
+  --muted-foreground: #75889b;
+  --accent: #edf3f7;
+  --accent-foreground: #344f69;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.916 0 0);
-  --input: oklch(0.916 0 0);
-  --ring: oklch(0.708 0 0);
-  --radius: 0.625rem;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-  }
+  --border: #dce5eb;
+  --input: #dce5eb;
+  --ring: #8ba7bb;
+  --radius: 0.8rem;
 }
 
 * {
@@ -96,6 +71,203 @@ body {
   margin: 0;
   background: var(--background);
   font-family: var(--font-sans);
+}
+
+.doremi-page {
+  display: flex;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(255 255 255 / 72%), transparent 58%),
+    #e7edf3;
+  color: #243d55;
+}
+
+.doremi-card {
+  display: flex;
+  width: min(100%, 716px);
+  height: min(724px, calc(100dvh - 48px));
+  min-height: 560px;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 22px 60px rgb(38 62 84 / 12%), 0 3px 12px rgb(38 62 84 / 5%);
+}
+
+.doremi-header {
+  z-index: 2;
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 25px;
+  background: linear-gradient(112deg, #334e69, #426987);
+  color: #f8fbfd;
+}
+
+.doremi-brand,
+.doremi-header-actions {
+  display: flex;
+  align-items: center;
+}
+
+.doremi-brand { gap: 12px; min-width: 0; }
+.doremi-brand-mark,
+.doremi-shortcut-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 19%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 12%);
+  color: #e6f1f7;
+}
+.doremi-brand-mark { width: 36px; height: 36px; }
+.doremi-brand-mark svg { width: 17px; height: 17px; }
+.doremi-brand-copy { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.doremi-brand-copy strong { font-size: 13px; font-weight: 650; line-height: 1.2; }
+.doremi-brand-copy small { color: rgb(238 245 250 / 72%); font-size: 11px; }
+.doremi-header-actions { flex: 0 0 auto; gap: 12px; }
+.doremi-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  padding: 5px 10px;
+  color: rgb(244 249 252 / 88%);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.doremi-status i { width: 6px; height: 6px; border-radius: 50%; background: #75d2ac; }
+.doremi-new-chat { height: 32px; color: white; font-size: 12px; font-weight: 450; }
+.doremi-new-chat:hover { background: rgb(255 255 255 / 12%); color: white; }
+
+.doremi-welcome {
+  display: flex;
+  width: min(100% - 48px, 480px);
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-self: center;
+  padding: 28px 0 36px;
+}
+.doremi-welcome-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 22px;
+  place-items: center;
+  border-radius: 14px;
+  background: #e9f0f5;
+  color: #446987;
+}
+.doremi-welcome-icon svg { width: 21px; height: 21px; stroke-width: 1.8; }
+.doremi-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: #6a879e;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.doremi-eyebrow span { width: 5px; height: 5px; border-radius: 50%; background: #7195ad; }
+.doremi-welcome h1 {
+  max-width: 510px;
+  margin: 0;
+  color: #2d4862;
+  font-size: clamp(36px, 6vw, 46px);
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 1.04;
+}
+.doremi-intro {
+  max-width: 430px;
+  margin: 17px 0 26px;
+  color: #71859a;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.doremi-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.doremi-shortcut {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #dce5eb;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #fbfcfd, #f5f8fa);
+  padding: 11px 12px;
+  text-align: left;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.doremi-shortcut:hover { transform: translateY(-1px); border-color: #b6c9d7; box-shadow: 0 5px 14px rgb(44 72 96 / 7%); }
+.doremi-shortcut-icon { width: 29px; height: 29px; border-color: #e2e9ee; background: #eaf0f4; color: #557993; }
+.doremi-shortcut-icon svg { width: 15px; height: 15px; }
+.doremi-shortcut-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.doremi-shortcut-copy strong { overflow: hidden; color: #3d5b75; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.doremi-shortcut-copy small { color: #8798a7; font-size: 10px; white-space: nowrap; }
+.doremi-shortcut-arrow { width: 14px; height: 14px; flex: 0 0 auto; color: #8097a9; }
+
+.doremi-conversation { background: #fff; }
+.doremi-footer {
+  z-index: 2;
+  flex: 0 0 auto;
+  border-top: 1px solid #edf1f4;
+  background: rgb(255 255 255 / 97%);
+  padding: 13px 24px 15px;
+}
+.doremi-composer { width: min(100%, 560px); margin: 0 auto; }
+.doremi-composer [data-slot="input-group"] {
+  min-height: 62px;
+  border-color: #d8e2e9;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(44 72 96 / 6%);
+}
+.doremi-composer [data-slot="input-group"]:focus-within {
+  border-color: #91adbf;
+  box-shadow: 0 0 0 3px rgb(108 148 174 / 12%);
+}
+.doremi-composer textarea { padding: 17px 54px 14px 15px; color: #344f69; font-size: 13px; }
+.doremi-composer textarea::placeholder { color: #9aaab7; }
+.doremi-composer button[type="submit"] { right: 8px; bottom: 8px; width: 30px; height: 30px; background: #426582; color: #fff; }
+.doremi-composer button[type="submit"]:hover { background: #34546f; }
+.doremi-privacy-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: #8ba09e;
+  font-size: 10px;
+  text-align: center;
+}
+.doremi-privacy-note svg { width: 12px; height: 12px; color: #6caa91; }
+
+@media (max-width: 640px) {
+  .doremi-page { padding: 8px; }
+  .doremi-card { height: calc(100dvh - 16px); min-height: 0; border-radius: 20px; }
+  .doremi-header { min-height: 60px; padding: 0 15px; }
+  .doremi-header-actions { gap: 6px; }
+  .doremi-status { padding: 5px 8px; font-size: 9px; }
+  .doremi-new-chat { padding-inline: 7px; }
+  .doremi-welcome { width: calc(100% - 40px); padding: 24px 0; }
+  .doremi-welcome h1 { font-size: clamp(34px, 10vw, 43px); }
+  .doremi-intro { font-size: 13px; }
+  .doremi-shortcuts { grid-template-columns: 1fr; }
+  .doremi-shortcut { padding: 10px 12px; }
+  .doremi-footer { padding: 11px 14px 12px; }
+  .doremi-privacy-note { font-size: 9px; }
 }
 
 button,

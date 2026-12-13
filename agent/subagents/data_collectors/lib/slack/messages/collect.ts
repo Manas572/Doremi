@@ -110,6 +110,14 @@ export async function collectSlackChannel({
     );
   }
 
+  const humanMessageCount = history.items.length + threads.reduce(
+    (count, thread) => count + (Array.isArray(thread.replies) ? thread.replies.length : 0),
+    0
+  );
+  if (humanMessageCount > 50) {
+    warnings.push("Slack evidence was capped at the 50 most recent human messages.");
+  }
+
   return {
     source: "slack",
 
@@ -129,7 +137,7 @@ export async function collectSlackChannel({
       items: history.items,
       pagination: {
         pagesFetched: history.pagesFetched,
-        truncated: history.truncated,
+        truncated: history.truncated || humanMessageCount > 50,
       },
     },
 

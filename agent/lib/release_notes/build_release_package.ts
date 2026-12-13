@@ -136,10 +136,35 @@ export function buildReleasePackage(
             ? "Customer release notes"
             : "Internal product briefing";
 
-    // Human-readable Markdown.
-    const markdownSections = input.drafts.map((draft) => {
+    const formatDraft = (draft: ReleasePackageDraft): string => {
+        const badges: string[] = [];
+        if (
+            input.audience === "internal" &&
+            (draft.metadata.implementationStatus === "reverted" ||
+                draft.metadata.releaseStatus === "rolled_back")
+        ) {
+            badges.push("[ROLLED BACK]");
+        }
+        if (
+            input.audience === "internal" &&
+            (draft.metadata.availability === "beta_limited" ||
+                draft.metadata.releaseStatus === "limited_rollout")
+        ) {
+            badges.push("[LIMITED BETA]");
+        }
+        if (
+            input.audience === "internal" &&
+            (draft.metadata.confidence === "low" ||
+                draft.metadata.releaseStatus === "reported_released" ||
+                draft.metadata.releaseStatus === "unknown" ||
+                draft.metadata.availability === "unknown")
+        ) {
+            badges.push("[NEEDS VERIFICATION]");
+        }
+
+        const heading = [...badges, draft.title].join(" ");
         const lines = [
-            `## ${draft.title}`,
+            `## ${heading}`,
             "",
             draft.body,
             "",
@@ -165,7 +190,37 @@ export function buildReleasePackage(
         }
 
         return lines.join("\n");
-    });
+    };
+
+    // Customer copy leads with tasks the reader needs to take.
+    const markdownSections = input.audience === "customer"
+        ? (() => {
+            const actionNeeded = input.drafts.filter(
+                (draft) => draft.metadata.customerAction === "required"
+            );
+            const newAndImproved = input.drafts.filter(
+                (draft) => draft.metadata.customerAction !== "required"
+            );
+            return [
+                ...(actionNeeded.length > 0
+                    ? [
+                        "## Action needed",
+                        "",
+                        actionNeeded.map(formatDraft).join("\n\n---\n\n"),
+                        "",
+                    ]
+                    : []),
+                ...(newAndImproved.length > 0
+                    ? [
+                        "## What's new & improved",
+                        "",
+                        newAndImproved.map(formatDraft).join("\n\n---\n\n"),
+                        "",
+                    ]
+                    : []),
+            ];
+        })()
+        : input.drafts.map(formatDraft);
 
     const markdown = [
         `# ${audienceLabel}`,

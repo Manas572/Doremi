@@ -1,14 +1,10 @@
-// import type {
-//   EvidenceRecord,
-// } from "../../../agent/subagents/data_collectors/lib/normalization/types.ts";
-
 import type {
     EvidenceRecord,
     EvidenceActor,
     EvidenceScope,
     EvidenceTimestamps,
     EvidenceLifecycle,
-} from "../../../agent/subagents/data_collectors/lib/normalization/types.ts";
+} from "#subagents/data_collectors/lib/normalization/types.js";
 
 export type CustomerImpact =
     | "customer_facing"

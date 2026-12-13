@@ -27,13 +27,23 @@ export interface SemanticDecisionForValidation {
   } | null;
 }
 
-function getRecordText(record: EvidenceRecord): string {
-  return JSON.stringify({
-    title: record.title,
-    description: record.description,
-    content: record.content,
-    labels: record.labels,
-  });
+function extractStrings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(extractStrings);
+  if (value && typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).flatMap(extractStrings);
+  }
+  return [];
+}
+
+function normalizeEvidenceText(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function containsEvidenceQuote(source: string, quote: string): boolean {
+  const normalizedQuote = normalizeEvidenceText(quote);
+  return normalizedQuote.length > 0 &&
+    normalizeEvidenceText(source).includes(normalizedQuote);
 }
 
 export function validateSemanticDecisions(
@@ -43,7 +53,7 @@ export function validateSemanticDecisions(
   const recordMap = new Map(
     records.map((record) => [
       record.id,
-      getRecordText(record),
+      extractStrings(record).join("\n"),
     ])
   );
 
@@ -63,8 +73,8 @@ export function validateSemanticDecisions(
       Boolean(recordB) &&
       Boolean(quoteA) &&
       Boolean(quoteB) &&
-      recordA!.includes(quoteA!) &&
-      recordB!.includes(quoteB!);
+      containsEvidenceQuote(recordA!, quoteA!) &&
+      containsEvidenceQuote(recordB!, quoteB!);
 
     if (valid) {
       return decision;
@@ -89,24 +99,6 @@ const MAX_RATIONALE_LENGTH = 800;
 const MAX_EVIDENCE_PER_ASSESSMENT = 12;
 const MAX_EVIDENCE_QUOTE_LENGTH = 500;
 const MAX_LIST_ITEMS = 10;
-
-function extractStrings(value: unknown): string[] {
-  if (typeof value === "string") {
-    return [value];
-  }
-
-  if (Array.isArray(value)) {
-    return value.flatMap(extractStrings);
-  }
-
-  if (value && typeof value === "object") {
-    return Object.values(
-      value as Record<string, unknown>
-    ).flatMap(extractStrings);
-  }
-
-  return [];
-}
 
 export interface AssessmentValidationResult {
   assessments: ProductChangeAssessment[];
@@ -158,9 +150,7 @@ export function validateAnalysisAssessments(
 
           const sourceText = extractStrings(record).join("\n");
 
-          return sourceText.includes(
-            citation.quote.slice(0, MAX_EVIDENCE_QUOTE_LENGTH)
-          );
+          return containsEvidenceQuote(sourceText, citation.quote);
         })
         .map((citation) => ({
           ...citation,
@@ -171,10 +161,43 @@ export function validateAnalysisAssessments(
         verifiedEvidence.length !== assessment.evidence.length ||
         verifiedEvidence.length === 0;
 
+      const hasVerifiedReleaseQuote = verifiedEvidence.some(
+        (citation) => citation.supports === "release_status"
+      );
+      const releaseStatus =
+        assessment.releaseStatus === "confirmed_released" &&
+        !hasVerifiedReleaseQuote
+          ? "unknown" as const
+          : assessment.releaseStatus;
+      const restrictedCustomerChange =
+        assessment.implementationStatus === "reverted" ||
+        assessment.releaseStatus === "rolled_back" ||
+        assessment.customerImpact === "internal_only" ||
+        assessment.availability === "internal_only" ||
+        assessment.availability === "beta_limited";
+      const recommendation =
+        (restrictedCustomerChange && assessment.recommendation === "customer_notes") ||
+        (assessment.releaseStatus === "confirmed_released" && !hasVerifiedReleaseQuote)
+          ? "hold_for_review" as const
+          : assessment.recommendation;
+      const additionalMissingInformation = [
+        ...(needsReview
+          ? ["Supporting evidence quotes were missing or could not be verified against the source records."]
+          : []),
+        ...(assessment.releaseStatus === "confirmed_released" && !hasVerifiedReleaseQuote
+          ? ["A confirmed release requires a verified release-status quotation."]
+          : []),
+        ...(restrictedCustomerChange && assessment.recommendation === "customer_notes"
+          ? ["Internal, reverted, rolled-back, or private-beta changes cannot be recommended for customer notes."]
+          : []),
+      ];
+
       return {
         ...assessment,
 
         rationale: assessment.rationale.slice(0, MAX_RATIONALE_LENGTH),
+        releaseStatus,
+        recommendation,
         contradictions: assessment.contradictions.slice(0, MAX_LIST_ITEMS),
         missingInformation: assessment.missingInformation.slice(
           0,
@@ -183,14 +206,14 @@ export function validateAnalysisAssessments(
         evidence: verifiedEvidence,
 
         ...(needsReview
+          ? { confidence: "low" as const }
+          : {}),
+        ...(additionalMissingInformation.length > 0
           ? {
-              confidence: "low" as const,
-              recommendation: "hold_for_review" as const,
-
               missingInformation: [
                 ...new Set([
                   ...assessment.missingInformation,
-                  "Supporting evidence quotes were missing or could not be verified against the source records.",
+                  ...additionalMissingInformation,
                 ]),
               ].slice(0, MAX_LIST_ITEMS),
             }

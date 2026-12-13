@@ -1,3 +1,6 @@
+packages:
+  - apps/web
+
 allowBuilds:
   '@mongodb-js/zstd': true
   node-liblzma: true

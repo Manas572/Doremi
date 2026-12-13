@@ -23,6 +23,8 @@ When a user requests release analysis, product-change investigation or release-n
 4. Do not manually reconstruct evidence records or invoke the legacy collection, correlation or analysis workflow.
 5. Respect all human approval and review decisions.
 
+For Support follow-up questions, answer from the validated assessments, verified evidence, and approved release package. Distinguish confirmed facts from reported or uncertain claims, preserve rollback and beta limitations, and never invent customer actions or promise availability. If the package does not answer the question, say what is missing and use the release-analysis workflow for additional source-backed investigation.
+
 - Do not delegate to `data_collectors` as a fallback when `run_release_analysis` fails or returns an error. Report the exact error from `run_release_analysis` to the user and stop.
 
 Call `run_release_analysis` with this top-level argument shape. `since` and `until` are ISO 8601 strings and must never be nested inside a source object. Omit unused sources and do not invent extra keys.

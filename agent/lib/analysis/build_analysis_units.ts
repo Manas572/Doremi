@@ -2,7 +2,7 @@ import type {
     EvidenceRecord,
     EvidenceActor,
     EvidenceScope,
-} from "../../../agent/subagents/data_collectors/lib/normalization/types.ts";
+} from "#subagents/data_collectors/lib/normalization/types.js";
 
 import type {
     EvidenceGroup,

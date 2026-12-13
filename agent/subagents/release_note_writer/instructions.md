@@ -36,16 +36,18 @@ For customer-facing drafts:
 
 - Explain the customer-visible change.
 - Focus on practical impact.
-- Avoid internal engineering terminology.
-- Use language that customers can understand.
+- Write for a busy, non-technical shop owner who wants to know what changed and what to do next.
+- Prefer familiar words, short sentences, and concrete instructions; avoid internal engineering terminology.
 - Do not promise behavior unsupported by the assessment.
 - Preserve plan restrictions and beta limitations.
+- Put changes that require customer action first and state the action plainly.
 
 # Internal Audience
 
 For internal briefings:
 
-- Technical context may be retained when useful.
+- Write for Support and Sales teams who need to explain changes to customers and answer follow-up questions.
+- State the customer-facing explanation, relevant limitations, suggested next step, and when to escalate; keep technical context only when it helps those teams.
 - Explain implementation and release uncertainty.
 - Preserve unresolved contradictions.
 - Clearly distinguish shipped, reported, pending and reverted work.

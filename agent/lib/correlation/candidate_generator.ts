@@ -1,4 +1,4 @@
-import type { EvidenceRecord } from "../../../agent/subagents/data_collectors/lib/normalization/types.ts";
+import type { EvidenceRecord } from "#subagents/data_collectors/lib/normalization/types.js";
 import type { CorrelationResult } from "./types";
 
 export interface CandidateRecord {
