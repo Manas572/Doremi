@@ -9,10 +9,21 @@ export interface ReleaseNoteDraft {
     evidenceRecordIds: string[];
 }
 
+const MAX_DRAFTS = 30;
+const MAX_TITLE_LENGTH = 120;
+const MAX_BODY_LENGTH = 700;
+const MAX_EVIDENCE_IDS_PER_DRAFT = 12;
+const MAX_WARNINGS = 20;
+const MAX_WARNING_LENGTH = 300;
+
 export function validateReleaseNoteDrafts(
     approvedAssessments: ProductChangeAssessment[],
     drafts: ReleaseNoteDraft[],
 ): ReleaseNoteDraft[] {
+    if (drafts.length > MAX_DRAFTS) {
+        throw new Error(`Writer returned more than ${MAX_DRAFTS} drafts.`);
+    }
+
     const assessmentMap = new Map(
         approvedAssessments.map((assessment) => [
             assessment.unitId,
@@ -28,7 +39,17 @@ export function validateReleaseNoteDrafts(
 
     const seenUnitIds = new Set<string>();
 
-    for (const draft of drafts) {
+    const boundedDrafts = drafts.map((draft) => ({
+        ...draft,
+        title: draft.title.slice(0, MAX_TITLE_LENGTH),
+        body: draft.body.slice(0, MAX_BODY_LENGTH),
+        evidenceRecordIds: draft.evidenceRecordIds.slice(
+            0,
+            MAX_EVIDENCE_IDS_PER_DRAFT
+        ),
+    }));
+
+    for (const draft of boundedDrafts) {
         const assessment = assessmentMap.get(draft.unitId);
 
         if (!assessment) {
@@ -80,5 +101,11 @@ export function validateReleaseNoteDrafts(
         );
     }
 
-    return drafts;
+    return boundedDrafts;
+}
+
+export function validateReleaseNoteWarnings(warnings: string[]): string[] {
+    return warnings
+        .slice(0, MAX_WARNINGS)
+        .map((warning) => warning.slice(0, MAX_WARNING_LENGTH));
 }

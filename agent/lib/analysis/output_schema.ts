@@ -58,12 +58,12 @@ export const AnalysisOutputSchema = z.object({
         "low",
       ]),
 
-      rationale: z.string().max(800),
+      rationale: z.string(),
 
       evidence: z.array(
         z.object({
           recordId: z.string(),
-          quote: z.string().min(1).max(500),
+          quote: z.string(),
 
           supports: z.enum([
             "implementation",
@@ -74,10 +74,10 @@ export const AnalysisOutputSchema = z.object({
             "customer_action",
           ]),
         })
-      ).max(12),
+      ),
 
-      contradictions: z.array(z.string()).max(10),
-      missingInformation: z.array(z.string()).max(10),
+      contradictions: z.array(z.string()),
+      missingInformation: z.array(z.string()),
     })
-  ).max(30),
+  ),
 });

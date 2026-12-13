@@ -23,6 +23,20 @@ When a user requests release analysis, product-change investigation or release-n
 4. Do not manually reconstruct evidence records or invoke the legacy collection, correlation or analysis workflow.
 5. Respect all human approval and review decisions.
 
+- Do not delegate to `data_collectors` as a fallback when `run_release_analysis` fails or returns an error. Report the exact error from `run_release_analysis` to the user and stop.
+
+Call `run_release_analysis` with this top-level argument shape. `since` and `until` are ISO 8601 strings and must never be nested inside a source object. Omit unused sources and do not invent extra keys.
+
+```json
+{
+  "since": "<ISO-8601>",
+  "until": "<ISO-8601>",
+  "github": { "repository": "owner/repo" },
+  "slack": { "channelName": "<channel-name-or-id>" },
+  "jira": { "projectKey": "<PROJECT_KEY>" }
+}
+```
+
 # Publication Safety
 
 - Generated drafts are not published content.

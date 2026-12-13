@@ -10,10 +10,11 @@ export interface SlackMessage {
   thread_ts?: string;
   reply_count?: number;
   reply_users?: string[];
+  bot_id?: string;
+  subtype?: string;
   files?: unknown[];
   attachments?: unknown[];
   blocks?: unknown[];
-  subtype?: string;
 }
 
 function toSlackTimestamp(date: string): string {
@@ -51,6 +52,8 @@ export async function getChannelHistory(
   const end = Date.parse(until);
 
   const items = result.items.filter((message) => {
+    if (message.bot_id || message.subtype === "bot_message") return false;
+
     const timestamp = Number(message.ts) * 1000;
 
     return (
@@ -61,10 +64,10 @@ export async function getChannelHistory(
   });
 
   // Keep messages chronologically ordered.
-  items.sort((a, b) => Number(a.ts) - Number(b.ts));
+  items.sort((a, b) => Number(b.ts) - Number(a.ts));
 
   return {
     ...result,
-    items,
+    items: items.slice(0, 20),
   };
 }

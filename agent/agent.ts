@@ -9,5 +9,5 @@ import {cloudflareModel} from "../model/cloudflare"
 
 export default defineAgent({
   model: cloudflareModel("qwen2.5:7b"),
-  modelContextWindowTokens: 32_768,
+  modelContextWindowTokens: 8192,
 });

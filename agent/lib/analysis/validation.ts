@@ -84,6 +84,12 @@ export function validateSemanticDecisions(
 // Assessment evidence validation
 // ==========================================
 
+const MAX_ASSESSMENTS = 30;
+const MAX_RATIONALE_LENGTH = 800;
+const MAX_EVIDENCE_PER_ASSESSMENT = 12;
+const MAX_EVIDENCE_QUOTE_LENGTH = 500;
+const MAX_LIST_ITEMS = 10;
+
 function extractStrings(value: unknown): string[] {
   if (typeof value === "string") {
     return [value];
@@ -117,7 +123,7 @@ export function validateAnalysisAssessments(
 
   const seenUnitIds = new Set<string>();
 
-  const validatedAssessments = assessments.map(
+  const validatedAssessments = assessments.slice(0, MAX_ASSESSMENTS).map(
     (assessment) => {
       const unit = unitMap.get(assessment.unitId);
 
@@ -135,8 +141,13 @@ export function validateAnalysisAssessments(
 
       seenUnitIds.add(assessment.unitId);
 
-      const verifiedEvidence = assessment.evidence.filter(
-        (citation) => {
+      const verifiedEvidence = assessment.evidence
+        .slice(0, MAX_EVIDENCE_PER_ASSESSMENT)
+        .filter((citation) => {
+          if (!citation.quote.trim()) {
+            return false;
+          }
+
           const record = unit.evidence.find(
             (item) => item.id === citation.recordId
           );
@@ -147,9 +158,14 @@ export function validateAnalysisAssessments(
 
           const sourceText = extractStrings(record).join("\n");
 
-          return sourceText.includes(citation.quote);
-        }
-      );
+          return sourceText.includes(
+            citation.quote.slice(0, MAX_EVIDENCE_QUOTE_LENGTH)
+          );
+        })
+        .map((citation) => ({
+          ...citation,
+          quote: citation.quote.slice(0, MAX_EVIDENCE_QUOTE_LENGTH),
+        }));
 
       const needsReview =
         verifiedEvidence.length !== assessment.evidence.length ||
@@ -158,6 +174,12 @@ export function validateAnalysisAssessments(
       return {
         ...assessment,
 
+        rationale: assessment.rationale.slice(0, MAX_RATIONALE_LENGTH),
+        contradictions: assessment.contradictions.slice(0, MAX_LIST_ITEMS),
+        missingInformation: assessment.missingInformation.slice(
+          0,
+          MAX_LIST_ITEMS
+        ),
         evidence: verifiedEvidence,
 
         ...(needsReview
@@ -170,7 +192,7 @@ export function validateAnalysisAssessments(
                   ...assessment.missingInformation,
                   "Supporting evidence quotes were missing or could not be verified against the source records.",
                 ]),
-              ].slice(0, 10),
+              ].slice(0, MAX_LIST_ITEMS),
             }
           : {}),
       };

@@ -1,4 +1,5 @@
 const BASE_URL = "https://api.github.com";
+const DEFAULT_TIMEOUT_MS = 10_000;
 
 export interface PageResult<T> {
   items: T[];
@@ -6,35 +7,54 @@ export interface PageResult<T> {
   truncated: boolean;
 }
 
+export interface PaginateOptions<T> {
+  maxPages?: number;
+  perPage?: number;
+  shouldStop?: (pageItems: T[]) => boolean;
+}
+
+export function emptyPage<T = never>(): PageResult<T> {
+  return {
+    items: [],
+    pagesFetched: 0,
+    truncated: false,
+  };
+}
+
 export function repoPath(owner: string, repo: string) {
   return `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
 }
 
-async function request<T>(url: URL): Promise<{
+async function request<T>(
+  url: URL,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+): Promise<{
   data: T;
   hasNext: boolean;
 }> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "eve-release-notes-agent",
   };
 
   if (process.env.GITHUB_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
 
   if (!response.ok) {
     const message = await response.text();
-
     throw new Error(
       `GitHub API ${response.status}: ${message.slice(0, 300)}`
     );
   }
 
-  const data = await response.json() as T;
-
+  const data = (await response.json()) as T;
   const link = response.headers.get("link") ?? "";
 
   return {
@@ -54,17 +74,21 @@ export async function githubGet<T>(
   }
 
   const result = await request<T>(url);
-
   return result.data;
 }
 
 export async function githubPaginate<T>(
   path: string,
   params: Record<string, string> = {},
-  maxPages = 2
+  options: number | PaginateOptions<T> = 2
 ): Promise<PageResult<T>> {
-  const items: T[] = [];
+  const {
+    maxPages = 2,
+    perPage = 50,
+    shouldStop,
+  } = typeof options === "number" ? { maxPages: options } : options;
 
+  const items: T[] = [];
   let pagesFetched = 0;
   let truncated = false;
 
@@ -75,7 +99,7 @@ export async function githubPaginate<T>(
       url.searchParams.set(key, value);
     }
 
-    url.searchParams.set("per_page", "100");
+    url.searchParams.set("per_page", String(perPage));
     url.searchParams.set("page", String(page));
 
     const result = await request<T[]>(url);
@@ -87,9 +111,19 @@ export async function githubPaginate<T>(
     items.push(...result.data);
     pagesFetched = page;
 
-    truncated = result.hasNext;
+    // Early exit when caller knows remaining pages are out of range
+    if (shouldStop?.(result.data)) {
+      truncated = false;
+      break;
+    }
 
-    if (!truncated) break;
+    const reachedEnd = !result.hasNext || result.data.length < perPage;
+    if (reachedEnd) {
+      truncated = false;
+      break;
+    }
+
+    truncated = page === maxPages;
   }
 
   return {

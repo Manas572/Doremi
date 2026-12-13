@@ -24,7 +24,8 @@ export async function listChannels(maxPages = 10) {
 }
 
 export async function findChannel(channelName: string) {
-  const name = channelName
+  const identifier = channelName.trim();
+  const name = identifier
     .replace(/^#/, "")
     .trim()
     .toLowerCase();
@@ -32,18 +33,19 @@ export async function findChannel(channelName: string) {
   const result = await listChannels();
 
   const channel = result.items.find(
-    (item) => item.name.toLowerCase() === name
+    (item) =>
+      item.id === identifier || item.name.toLowerCase() === name
   );
 
   if (!channel) {
     throw new Error(
-      `Channel #${name} was not found or is not accessible to the Slack app.`
+      `Channel "${identifier}" was not found or is not accessible to the Slack app.`
     );
   }
 
   if (channel.is_member === false) {
     throw new Error(
-      `The Slack bot is not a member of #${name}. Invite it to the channel.`
+      `The Slack bot is not a member of #${channel.name}. Invite it to the channel.`
     );
   }
 

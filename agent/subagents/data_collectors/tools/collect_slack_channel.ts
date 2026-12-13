@@ -10,7 +10,7 @@ export default defineTool({
     Collect messages and discussions from a Slack channel.
 
     Inputs:
-    - channelName: Channel name, for example product or #product.
+    - channelName: Channel name (product or #product) or channel ID (C0123456789).
     - since: Beginning of collection period in ISO 8601.
     - until: End of collection period in ISO 8601.
 

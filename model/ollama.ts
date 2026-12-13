@@ -5,7 +5,7 @@ export const MODEL = createOpenAICompatible({
   name: "ollama",
   baseURL: "http://localhost:11434/v1",
   includeUsage: true, // report token usage while streaming
-  
+  supportsStructuredOutputs: true,
 });
 
 // export const MODEL = createOpenAICompatible({

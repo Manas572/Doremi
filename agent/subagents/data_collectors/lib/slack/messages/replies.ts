@@ -29,7 +29,10 @@ export async function getThreadReplies(
   // Slack includes the parent message in the thread response.
   // We already have it from conversations.history.
   const replies = result.items.filter(
-    (message) => message.ts !== threadTs
+    (message) =>
+      message.ts !== threadTs &&
+      !message.bot_id &&
+      message.subtype !== "bot_message"
   );
 
   replies.sort((a, b) => Number(a.ts) - Number(b.ts));

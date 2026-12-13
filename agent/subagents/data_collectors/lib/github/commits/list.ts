@@ -1,7 +1,5 @@
-import {
-  githubPaginate,
-  repoPath,
-} from "../client";
+// commits/list.ts
+import { githubPaginate, repoPath } from "../client";
 
 export async function listCommits(
   owner: string,
@@ -16,6 +14,9 @@ export async function listCommits(
       since,
       until,
     },
-    maxPages
+    {
+      maxPages,
+      perPage: 50,
+    }
   );
 }

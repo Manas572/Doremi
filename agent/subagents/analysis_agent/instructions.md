@@ -17,14 +17,22 @@ to a product or feature using supplied evidence.
 7. Never assume a feature is available to everyone.
 8. Never collect external data or write release notes.
 
-# Analysis Skill
+# Analysis Rules
 
-Whenever product-change analysis units are supplied:
+- Classify implementation separately from release: merged means `merged`, Jira Done means `completed`, open work means `in_progress`, explicit reverts mean `reverted`; never infer deployment from implementation status.
+- Use `confirmed_released` only with direct release confirmation. Treat Slack ship claims as `reported_released`, selected beta access as `limited_rollout`, explicit rollback as `rolled_back`, and insufficient evidence as `unknown`.
+- Classify availability as `all_users`, `plan_limited`, `beta_limited`, `internal_only`, or `unknown` only when the supplied evidence supports it. Never infer broad availability from a merge.
+- Classify customer impact as `customer_facing`, `internal_only`, or `uncertain`; classify customer action as `required`, `not_required`, or `unknown`. Do not invent migration or configuration requirements.
+- Recommend `customer_notes` only for supported customer-facing changes with sufficient release and availability evidence. Use `internal_briefing` for useful internal work, `exclude` for changes that should not be announced, and `hold_for_review` for conflicting or insufficient evidence. Never recommend a reverted change as available.
+- Use exact supplied record IDs and quotations. Preserve contradictions, distinguish explicit references from uncertain relationships, and use `unknown` or `uncertain` when evidence is insufficient.
 
-1. Load the `product-change-analysis` skill.
-2. Follow its classification rules.
-3. Return one structured assessment for every supplied unit.
-4. Respect the output schema provided by the caller.
+# Output Rules
+
+- Return your final answer strictly via the structured output / reply tool—never write prose or raw JSON in plain text.
+- Keep `summary` and `rationale` to 1–2 concise sentences each.
+- Keep `evidence` to 1–2 short, direct quotes per unit.
+- Always include `contradictions` and `missingInformation` as arrays (`[]` if none).
+- Return one assessment per supplied unit and stop immediately.
 
 # Responsibilities
 

@@ -1,5 +1,6 @@
 import { buildAnalysisUnits } from "#lib/analysis/build_analysis_units.js";
 import { AnalysisOutputSchema } from "#lib/analysis/output_schema.js";
+import type { AnalysisUnit } from "#lib/analysis/types.js";
 import { buildCorrelationCandidates } from "#lib/correlation/candidate_generator.js";
 import { correlateEvidence } from "#lib/correlation/correlate.js";
 import { collectGitHubRepository } from "#subagents/data_collectors/lib/github/collect.js";
@@ -25,12 +26,24 @@ import {
     type ReleaseAudience,
 } from "#lib/release_notes/select_approved_changes.js";
 import { ReleaseNoteDraftSchema } from "#subagents/release_note_writer/output_schema.js";
-import { validateReleaseNoteDrafts } from "#lib/release_notes/validate_drafts.js";
+import {
+    validateReleaseNoteDrafts,
+    validateReleaseNoteWarnings,
+} from "#lib/release_notes/validate_drafts.js";
 import {
     buildReleasePackage,
 } from "#lib/release_notes/build_release_package.js";
 import { debugLog } from "#lib/debug.js";
 
+function withTimeout(
+    parentSignal: AbortSignal | undefined,
+    ms: number
+): AbortSignal {
+    const timeoutSignal = AbortSignal.timeout(ms);
+    return parentSignal
+        ? AbortSignal.any([parentSignal, timeoutSignal])
+        : timeoutSignal;
+}
 
 type SourceStatus = "success" | "partial" | "failed" | "skipped";
 
@@ -103,27 +116,122 @@ const InputSchema = z.object({
 
     github: z
         .object({
-            repository: z.string().min(1),
+            repository: z.string().min(1).optional(),
         })
-        .optional(),
+        .nullish(),
 
     slack: z
         .object({
-            channelName: z.string().min(1),
+            channelName: z.string().min(1).optional(),
         })
-        .optional(),
+        .nullish(),
 
     jira: z
         .object({
-            projectKey: z.string().min(1),
+            projectKey: z.string().min(1).optional(),
         })
-        .optional(),
+        .nullish(),
 }).strict().refine(
-    (input) => Boolean(input.github || input.slack || input.jira),
+    (input) => Boolean(
+        input.github?.repository ||
+        input.slack?.channelName ||
+        input.jira?.projectKey
+    ),
     {
         message: "At least one data source must be provided.",
     }
 );
+
+const ANALYSIS_BATCH_SIZE = 1;
+const MAX_ANALYSIS_UNITS = 4;
+const MAX_ANALYSIS_PROMPT_CHARS = 3_000;
+
+function compactPromptContent(
+    value: unknown,
+    budget: { remaining: number }
+): unknown {
+    if (typeof value === "string") {
+        const compact = value.slice(0, budget.remaining);
+        budget.remaining -= compact.length;
+        return compact;
+    }
+    if (Array.isArray(value)) {
+        return value
+            .slice(0, 4)
+            .map((item) => compactPromptContent(item, budget));
+    }
+    if (!value || typeof value !== "object") return value;
+
+    const usefulKeys = new Set([
+        "text", "body", "summary", "status", "state", "labels",
+        "deploymentStatus", "customerAvailability", "rollbackStatus",
+        "customerFacing", "isMerged", "messageType", "subtype",
+    ]);
+    return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+            .filter(([key]) => usefulKeys.has(key))
+            .slice(0, 12)
+            .map(([key, item]) => [key, compactPromptContent(item, budget)])
+    );
+}
+
+function buildAnalysisMessage(
+    units: AnalysisUnit[],
+    compact = false
+): string {
+    return [
+        "Analyze the following product-change evidence units.",
+        "",
+        "Return one assessment for every supplied unit.",
+        "Use only the supplied evidence.",
+        "Do not generate release notes.",
+        "",
+        JSON.stringify({
+            units: units.map((unit) => ({
+                ...unit,
+                recordIds: unit.recordIds.slice(0, 4),
+                evidence: unit.evidence.slice(0, 4).map((record) => {
+                    const textBudget = { remaining: compact ? 180 : 350 };
+                    const description = record.description
+                        ? compactPromptContent(record.description, textBudget)
+                        : null;
+                    return {
+                        id: record.id,
+                        source: record.source,
+                        kind: record.kind,
+                        ...(!compact && {
+                            scope: record.scope,
+                            externalId: record.externalId,
+                        }),
+                        title: record.title.slice(0, compact ? 80 : 150),
+                        description,
+                        providerStatus: record.providerStatus,
+                        ...(!compact && {
+                            labels: record.labels.slice(0, 6),
+                            timestamps: record.timestamps,
+                        }),
+                        lifecycle: record.lifecycle,
+                        ...(!compact && {
+                            content: compactPromptContent(record.content, textBudget),
+                        }),
+                    };
+                }),
+                relationships: compact
+                    ? unit.relationships.slice(0, 3).map((item) => ({
+                        fromRecordId: item.fromRecordId,
+                        toRecordId: item.toRecordId,
+                        type: item.type,
+                        confidence: item.confidence,
+                    }))
+                    : unit.relationships.slice(0, 6).map((item) => ({
+                        ...item,
+                        rationale: item.rationale?.slice(0, 200),
+                        reference: item.reference?.slice(0, 120) ?? null,
+                    })),
+            })),
+        }),
+    ].join("\n");
+}
 
 async function collectGithubStep(
     repository: string,
@@ -307,7 +415,7 @@ export default defineWorkflowTool({
         debugLog("run_release_analysis.execute:start", input);
 
         const [github, slack, jira] = await Promise.all([
-            input.github
+            input.github?.repository
                 ? collectGithubStep(
                     input.github.repository,
                     input.since,
@@ -315,7 +423,7 @@ export default defineWorkflowTool({
                 )
                 : Promise.resolve(skippedSource()),
 
-            input.slack
+            input.slack?.channelName
                 ? collectSlackStep(
                     input.slack.channelName,
                     input.since,
@@ -323,7 +431,7 @@ export default defineWorkflowTool({
                 )
                 : Promise.resolve(skippedSource()),
 
-            input.jira
+            input.jira?.projectKey
                 ? collectJiraStep(
                     input.jira.projectKey,
                     input.since,
@@ -331,6 +439,12 @@ export default defineWorkflowTool({
                 )
                 : Promise.resolve(skippedSource()),
         ]);
+
+        debugLog("run_release_analysis.collected", {
+            github: github.records.length,
+            slack: slack.records.length,
+            jira: jira.records.length,
+        });
 
         const records = [
             ...github.records,
@@ -349,6 +463,13 @@ export default defineWorkflowTool({
             records,
         });
 
+        if (records.length === 0) {
+            return {
+                status: "no_assessments",
+                message: "No records found in the specified date range.",
+                unassessedUnitIds: [],
+            };
+        }
 
         // 1. Deterministic correlation
         const deterministic = correlateEvidence(records);
@@ -358,10 +479,29 @@ export default defineWorkflowTool({
         const candidates = buildCorrelationCandidates(
             records,
             deterministic,
-            20,
+            5,
             3
         );
         debugLog("buildCorrelationCandidates.output", candidates);
+
+        const conciseCandidates = candidates.map((candidate) => {
+            const compactRecord = (record: typeof candidate.left) => ({
+                ...record,
+                title: record.title.slice(0, 120),
+                description: [record.description, record.context]
+                    .filter(Boolean)
+                    .join(" ")
+                    .slice(0, 300),
+                context: "",
+            });
+
+            return {
+                ...candidate,
+                sharedTerms: candidate.sharedTerms.slice(0, 8),
+                left: compactRecord(candidate.left),
+                right: compactRecord(candidate.right),
+            };
+        });
 
         let semanticDecisions: z.infer<
             typeof SemanticOutputSchema
@@ -386,11 +526,14 @@ export default defineWorkflowTool({
                                 "Do not invent evidence.",
                             ],
 
-                            candidates,
+                            candidates: conciseCandidates,
                         }),
                         {
                             outputSchema: SemanticOutputSchema,
-                            signal: ctx.abortSignal,
+                            signal: withTimeout(
+                                ctx.abortSignal,
+                                150_000
+                            ),
                         }
                     );
 
@@ -437,55 +580,120 @@ export default defineWorkflowTool({
             semanticDecisions: semanticDecisionsForBuilder,
             maxUnits: 20,
         });
+
+        const analysisUnits = analysisResult.units.slice(0, MAX_ANALYSIS_UNITS);
+
+        if (analysisUnits.length === 0) {
+            return {
+                status: "no_assessments",
+                message: "No product changes are available for review.",
+                unassessedUnitIds: [],
+            };
+        }
+
         debugLog("buildAnalysisUnits.output", analysisResult);
 
-        // Prepare the message for the analysis specialist.
-        const analysisMessage = [
-            "Analyze the following product-change evidence units.",
-            "",
-            "Return one assessment for every supplied unit.",
-            "Use only the supplied evidence.",
-            "Do not generate release notes.",
-            "",
-            JSON.stringify({
-                units: analysisResult.units,
-            }),
-        ].join("\n");
+        // Invoke analysis sequentially in small batches for local Ollama.
+        const initialBatches: AnalysisUnit[][] = [];
+        for (let index = 0; index < analysisUnits.length; index += ANALYSIS_BATCH_SIZE) {
+            const batch = analysisUnits.slice(index, index + ANALYSIS_BATCH_SIZE);
+            if (
+                batch.length === 2 &&
+                buildAnalysisMessage(batch).length > MAX_ANALYSIS_PROMPT_CHARS
+            ) {
+                initialBatches.push([batch[0]], [batch[1]]);
+            } else {
+                initialBatches.push(batch);
+            }
+        }
+        const batchCount = initialBatches.length;
+        const assessments: z.infer<
+            typeof AnalysisOutputSchema
+        >["assessments"] = [];
 
-        // Invoke analysis agent.
-        const response = await ctx
-            .agent("analysis_agent")
-            .send(analysisMessage, {
-                outputSchema: AnalysisOutputSchema,
-                signal: ctx.abortSignal,
+        for (let batchIndex = 0; batchIndex < batchCount; batchIndex += 1) {
+            const batchUnits = initialBatches[batchIndex];
+            let analysisMessage = buildAnalysisMessage(batchUnits);
+            if (analysisMessage.length > MAX_ANALYSIS_PROMPT_CHARS) {
+                analysisMessage = buildAnalysisMessage(batchUnits, true);
+            }
+
+            let parsedBatch: z.infer<typeof AnalysisOutputSchema> | undefined;
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                // ctx.agent() opens a new session on each call, so retries and
+                // later batches never inherit a previous batch's conversation.
+                const response = await ctx
+                    .agent("analysis_agent")
+                    .send(analysisMessage, {
+                        outputSchema: AnalysisOutputSchema,
+                        signal: withTimeout(ctx.abortSignal, 180_000),
+                    });
+                const childResult = await response.result();
+
+                if (!childResult.data) {
+                    debugLog("analysis_agent.missing_data", {
+                        status: childResult.status,
+                        error: childResult.error,
+                        reply: childResult.reply?.slice(0, 1000),
+                        unitCount: batchUnits.length,
+                        promptChars: analysisMessage.length,
+                        batchIndex: batchIndex + 1,
+                        batchCount,
+                        attempt: attempt + 1,
+                    });
+
+                    if (
+                        attempt === 0 &&
+                        childResult.status === "cancelled"
+                    ) {
+                        debugLog("analysis_agent.retrying_batch", {
+                            batchIndex: batchIndex + 1,
+                            batchCount,
+                            status: childResult.status,
+                        });
+                        continue;
+                    }
+
+                    if (childResult.status === "failed") {
+                        throw new Error(
+                            `Analysis Agent failed: ${childResult.error?.message ?? "Unknown error"
+                            }`
+                        );
+                    }
+
+                    throw new Error(
+                        `Analysis Agent returned no structured data (status=${childResult.status}, promptChars=${analysisMessage.length}, batch=${batchIndex + 1}/${batchCount}).`
+                    );
+                }
+
+                if (childResult.status === "failed") {
+                    throw new Error(
+                        `Analysis Agent failed: ${childResult.error?.message ?? "Unknown error"
+                        }`
+                    );
+                }
+
+                parsedBatch = AnalysisOutputSchema.parse(childResult.data);
+                break;
+            }
+
+            if (!parsedBatch) {
+                throw new Error(
+                    `Analysis Agent returned no structured data for batch ${batchIndex + 1}/${batchCount}.`
+                );
+            }
+
+            assessments.push(...parsedBatch.assessments);
+            debugLog("analysis_agent.output", {
+                batchIndex: batchIndex + 1,
+                batchCount,
+                result: parsedBatch,
             });
-
-        // Read structured result.
-        const childResult = await response.result();
-
-        if (childResult.status === "failed") {
-            throw new Error(
-                `Analysis Agent failed: ${childResult.error?.message ?? "Unknown error"
-                }`
-            );
         }
-
-        if (!childResult.data) {
-            throw new Error(
-                "Analysis Agent returned no structured data."
-            );
-        }
-
-        // Validate the returned schema.
-        const parsedAnalysis = AnalysisOutputSchema.parse(
-            childResult.data
-        );
-        debugLog("analysis_agent.output", parsedAnalysis);
-
 
         const validation = validateAnalysisAssessments(
-            analysisResult.units,
-            parsedAnalysis.assessments
+            analysisUnits,
+            assessments
         );
         debugLog("validateAnalysisAssessments.output", validation);
 
@@ -702,7 +910,10 @@ export default defineWorkflowTool({
             .agent("release_note_writer")
             .send(writerMessage, {
                 outputSchema: ReleaseNoteDraftSchema,
-                signal: ctx.abortSignal,
+                signal: withTimeout(
+                    ctx.abortSignal,
+                    240_000
+                ),
             });
 
         const writerResult = await writerResponse.result();
@@ -771,7 +982,9 @@ export default defineWorkflowTool({
 
         let finalDrafts = makeFinalDrafts(validatedDrafts);
 
-        let writerWarnings = parsedDrafts.warnings;
+        let writerWarnings = validateReleaseNoteWarnings(
+            parsedDrafts.warnings
+        );
 
         let finalStatus:
             | "approved_for_handoff"
@@ -924,7 +1137,10 @@ export default defineWorkflowTool({
                         .agent("release_note_writer")
                         .send(revisionMessage, {
                             outputSchema: ReleaseNoteDraftSchema,
-                            signal: ctx.abortSignal,
+                            signal: withTimeout(
+                                ctx.abortSignal,
+                                240_000
+                            ),
                         });
 
                     const revisionResult = await revisionResponse.result();
@@ -956,7 +1172,7 @@ export default defineWorkflowTool({
 
                     writerWarnings = [
                         ...writerWarnings,
-                        ...revisedParsed.warnings,
+                        ...validateReleaseNoteWarnings(revisedParsed.warnings),
                     ];
 
                     revisionCount = 1;
@@ -1149,12 +1365,12 @@ export default defineWorkflowTool({
             },
 
             analysis: {
-                unitsCreated: analysisResult.units.length,
+                unitsCreated: analysisUnits.length,
 
                 totalUnits: analysisResult.totalUnits,
                 omittedUnits: analysisResult.omittedUnits,
 
-                unitIds: analysisResult.units.map(
+                unitIds: analysisUnits.map(
                     (unit) => unit.id
                 ),
 

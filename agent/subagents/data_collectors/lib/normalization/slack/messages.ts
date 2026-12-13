@@ -68,6 +68,7 @@ export function normalizeSlackCollection(
   // 1. Add original channel messages.
   for (const value of asArray(messagesData.items)) {
     const message = asObject(value);
+    if (message.bot_id || message.subtype === "bot_message") continue;
     const ts = asString(message.ts);
 
     if (!ts) continue;
@@ -102,6 +103,7 @@ export function normalizeSlackCollection(
 
     for (const reply of asArray(thread.replies)) {
       const message = asObject(reply);
+      if (message.bot_id || message.subtype === "bot_message") continue;
       const ts = asString(message.ts);
 
       if (!ts) continue;
@@ -125,12 +127,23 @@ export function normalizeSlackCollection(
     asString(asObject(data.collection).collectedAt) ??
     new Date().toISOString();
 
-  return entries.map((entry) => {
+  const recentHumanEntries = entries
+    .sort((a, b) => {
+      const tsA = Number(asString(asObject(a.message).ts) ?? 0);
+      const tsB = Number(asString(asObject(b.message).ts) ?? 0);
+      return tsB - tsA;
+    })
+    .slice(0, 20);
+
+  return recentHumanEntries.map((entry) => {
     const message = asObject(entry.message);
 
     const ts = asString(message.ts) ?? "";
 
-    const text = asString(message.text);
+    const rawText = asString(message.text);
+    const text = rawText && rawText.length > 500
+      ? `${rawText.slice(0, 500 - "… [truncated]".length)}… [truncated]`
+      : rawText;
 
     const timestamp = slackTimestamp(ts);
 

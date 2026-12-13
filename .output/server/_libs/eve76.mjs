@@ -1,0 +1,38 @@
+import { ut } from "./eve22.mjs";
+import { readBaggageMember, readConversationId, replaceBaggageMember, resolveConversationId } from "./eve69.mjs";
+const BAGGAGE_KEY = `eve.conversation.id`;
+const CONVERSATION_KEY = ut(`eve.trace.conversation.id`);
+const TRACE_SESSION_KEY = ut(`eve.trace.session.id`);
+function withConversationId(e, t) {
+	return e.setValue(CONVERSATION_KEY, t);
+}
+function traceSessionIdOf(e) {
+	return e.traceSessionId ?? e.rootSessionId ?? e.sessionId;
+}
+function operationConversationId(e) {
+	return resolveConversationId(e.rootSessionId ?? e.sessionId);
+}
+function withOperationTraceContext(e, t) {
+	return withConversationId(e, operationConversationId(t)).setValue(TRACE_SESSION_KEY, traceSessionIdOf(t));
+}
+function conversationIdFromContext(e) {
+	return readConversationId(readContextValue(e, CONVERSATION_KEY));
+}
+function traceSessionIdFromContext(e) {
+	let t = readContextValue(e, TRACE_SESSION_KEY);
+	return typeof t == `string` && t.length > 0 ? t : void 0;
+}
+function readContextValue(e, t) {
+	if (typeof e != `object` || !e) return;
+	let n = Reflect.get(e, `getValue`);
+	if (typeof n == `function`) return Reflect.apply(n, e, [t]);
+}
+function readConversationBaggage(e) {
+	let t = readBaggageMember(e, BAGGAGE_KEY);
+	return typeof t == `string` ? void 0 : readConversationId(t.value);
+}
+function writeConversationBaggage(e, t) {
+	let n = readConversationId(t);
+	return n === void 0 ? e : replaceBaggageMember(e, BAGGAGE_KEY, encodeURIComponent(n));
+}
+export { conversationIdFromContext, operationConversationId, readConversationBaggage, traceSessionIdFromContext, traceSessionIdOf, withOperationTraceContext, writeConversationBaggage };
