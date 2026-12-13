@@ -60,3 +60,11 @@ pnpm-debug.log*
 Thumbs.db
 .vercel
 .env*
+
+node_modules/
+.output/
+.nuxt/
+.vercel/
+.env
+.env.*
+!.env.example
